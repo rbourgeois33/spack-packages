@@ -92,7 +92,8 @@ class KokkosKernels(CMakePackage, CudaPackage):
     variant(
         "execspace_cuda",
         default=False,
-        description="Whether to pre instantiate kernels for the execution space Kokkos::Cuda",
+        description="Whether to pre instantiate kernels for the execution space Kokkos::Cuda "
+        "(off: Kokkos Kernels' default, which is on when Kokkos has CUDA)",
     )
     variant(
         "execspace_openmp",
@@ -118,7 +119,8 @@ class KokkosKernels(CMakePackage, CudaPackage):
     variant(
         "memspace_cudaspace",
         default=False,
-        description="Whether to pre instantiate kernels for the memory space Kokkos::CudaSpace",
+        description="Whether to pre instantiate kernels for the memory space Kokkos::CudaSpace "
+        "(off: Kokkos Kernels' default, which is on when Kokkos has CUDA)",
     )
     variant("serial", default=False, description="Enable serial backend")
     variant("openmp", default=False, description="Enable OpenMP backend")
@@ -207,7 +209,6 @@ class KokkosKernels(CMakePackage, CudaPackage):
     def cmake_args(self):
         spec = self.spec
         options = [
-            self.define_from_variant("KokkosKernels_INST_EXECSPACE_CUDA", "execspace_cuda"),
             self.define_from_variant("KokkosKernels_INST_EXECSPACE_OPENMP", "execspace_openmp"),
             self.define_from_variant("KokkosKernels_INST_EXECSPACE_THREADS", "execspace_threads"),
             self.define_from_variant("KokkosKernels_INST_EXECSPACE_SERIAL", "execspace_serial"),
@@ -215,11 +216,18 @@ class KokkosKernels(CMakePackage, CudaPackage):
             self.define_from_variant(
                 "KokkosKernels_INST_MEMSPACE_CUDAUVMSPACE", "memspace_cudauvmspace"
             ),
-            self.define_from_variant(
-                "KokkosKernels_INST_MEMSPACE_CUDASPACE", "memspace_cudaspace"
-            ),
             self.define_from_variant("BUILD_SHARED_LIBS", "shared"),
         ]
+        # Kokkos Kernels instantiates <Cuda, CudaSpace> by default when Kokkos has CUDA
+        # (cmake/kokkoskernels_eti_devices.cmake). Passing OFF for ~execspace_cuda / ~memspace_cudaspace
+        # (the variants' defaults) removed those instantiations from every CUDA build that did not ask
+        # for them: only pass ON, and otherwise keep the library's own default.
+        for opt, var in (
+            ("KokkosKernels_INST_EXECSPACE_CUDA", "execspace_cuda"),
+            ("KokkosKernels_INST_MEMSPACE_CUDASPACE", "memspace_cudaspace"),
+        ):
+            if spec.satisfies(f"+{var}"):
+                options.append(self.define(opt, True))
         if spec.satisfies("^kokkos+pic"):
             options.append(self.define("CMAKE_POSITION_INDEPENDENT_CODE", True))
         if spec.satisfies("^kokkos+rocm+hip_relocatable_device_code"):
