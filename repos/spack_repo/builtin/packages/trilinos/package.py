@@ -330,13 +330,18 @@ class Trilinos(CMakePackage, CudaPackage, ROCmPackage):
         conflicts("+ml", when="@13.2:")
     with when("~epetraext"):
         conflicts("+isorropia")
-        conflicts("+teko")
+        conflicts("+teko", when="@:16")
         conflicts("+epetraextbtf")
         conflicts("+epetraextexperimental")
         conflicts("+epetraextgraphreorderings")
     with when("+teko"):
-        conflicts("~ml")
+        # Teko 17 no longer uses ML or EpetraExt (removed with Epetra); it requires Teuchos, Thyra,
+        # Stratimikos, Anasazi, Tpetra, ThyraTpetraAdapters, KokkosKernels
+        # (packages/teko/cmake/Dependencies.cmake)
+        conflicts("~ml", when="@:16")
         conflicts("~stratimikos")
+        conflicts("~thyra", when="@17:")
+        conflicts("~anasazi", when="@17:")
         conflicts("@:12 gotype=long")
     with when("+piro"):
         conflicts("~stratimikos")
