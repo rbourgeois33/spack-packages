@@ -1184,6 +1184,10 @@ class Trilinos(CMakePackage, CudaPackage, ROCmPackage):
         options.extend(
             [define("Teuchos_ENABLE_COMPLEX", complex_s), define("Teuchos_ENABLE_FLOAT", float_s)]
         )
+        # The global switch: packages that read only Trilinos_ENABLE_FLOAT (e.g. ShyLU_NodeTacho)
+        # would otherwise not instantiate float while Tpetra does (Tpetra_INST_FLOAT)
+        if float_s:
+            options.append(define("Trilinos_ENABLE_FLOAT", True))
 
         if "+tpetra +explicit_template_instantiation" in spec:
             options.append(define_from_variant("Tpetra_INST_OPENMP", "openmp"))
