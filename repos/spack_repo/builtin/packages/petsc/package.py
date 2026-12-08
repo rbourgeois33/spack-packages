@@ -413,8 +413,11 @@ class Petsc(Package, CudaPackage, ROCmPackage):
     )
     for cuda_arch in CudaPackage.cuda_arch_values:
         depends_on(
-            "kokkos+cuda+cuda_lambda cuda_arch=%s" % cuda_arch,
-            when="+kokkos +cuda cuda_arch=%s" % cuda_arch,
+            "kokkos+cuda cuda_arch=%s" % cuda_arch, when="+kokkos +cuda cuda_arch=%s" % cuda_arch
+        )
+        # Kokkos 5 always enables CUDA lambdas and has no cuda_lambda variant
+        depends_on(
+            "kokkos+cuda_lambda", when="+kokkos +cuda cuda_arch=%s ^kokkos@:4" % cuda_arch
         )
         depends_on(
             "kokkos-kernels+cuda cuda_arch=%s" % cuda_arch,
