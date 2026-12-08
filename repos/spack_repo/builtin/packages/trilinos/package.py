@@ -225,6 +225,11 @@ class Trilinos(CMakePackage, CudaPackage, ROCmPackage):
     variant("shylu", default=False, description="Compile with ShyLU")
     variant("stokhos", default=False, description="Compile with Stokhos")
     variant("stratimikos", default=False, description="Compile with Stratimikos")
+    variant(
+        "tacho",
+        default=False,
+        description="Compile the Tacho sparse direct solver (ShyLU_NodeTacho) and its Amesos2 adapter",
+    )
     variant("teko", default=False, description="Compile with Teko")
     variant("tempus", default=False, description="Compile with Tempus")
     variant("test", default=False, description="Enable testing")
@@ -360,6 +365,17 @@ class Trilinos(CMakePackage, CudaPackage, ROCmPackage):
         conflicts("+shylu")
         conflicts("+teko")
         conflicts("+zoltan2")
+
+    # Tacho: only the ShyLU_NodeTacho subpackage (not +shylu, which needs Zoltan). It calls the
+    # vendor BLAS, sparse and dense solver libraries on the GPU
+    # (packages/shylu/shylu_node/tacho/cmake/Dependencies.cmake; with HIP all three are required).
+    with when("+tacho"):
+        conflicts("~amesos2")
+        conflicts("~kokkos")
+    with when("+tacho +rocm"):
+        depends_on("rocblas")
+        depends_on("rocsparse")
+        depends_on("rocsolver")
 
     with when("~zoltan"):
         conflicts("+isorropia")
@@ -1260,6 +1276,35 @@ class Trilinos(CMakePackage, CudaPackage, ROCmPackage):
                     arch = Kokkos.get_amd_arch_name(amd_target, spec["kokkos"])
                     if arch:
                         options.append(define("Kokkos_ARCH_" + arch.upper(), True))
+
+        # ################# Tacho ######################
+
+        if spec.satisfies("+tacho"):
+            options.append(define("Trilinos_ENABLE_ShyLU_NodeTacho", True))
+            options.append(define("Amesos2_ENABLE_ShyLU_NodeTacho", True))
+            if spec.satisfies("~gtest"):
+                # Tacho's test-only gtest TPL is otherwise enabled even without tests
+                options.append(define_tpl_enable("gtest", False))
+            if spec.satisfies("+float"):
+                # Tacho instantiates float only with Trilinos_ENABLE_FLOAT
+                # (shylu_node/tacho/src/CMakeLists.txt); Amesos2 instantiates Tacho<float> with
+                # Tpetra_INST_FLOAT and would not link otherwise
+                options.append(define("Trilinos_ENABLE_FLOAT", True))
+            if spec.satisfies("+rocm"):
+                for tpl, name in (
+                    ("ROCBLAS", "rocblas"),
+                    ("ROCSPARSE", "rocsparse"),
+                    ("ROCSOLVER", "rocsolver"),
+                ):
+                    options.append(define(f"TPL_ENABLE_{tpl}", True))
+                    options.append(
+                        define(f"{tpl}_DIR", join_path(spec[name].prefix, "lib", "cmake", name))
+                    )
+            elif spec.satisfies("+cuda"):
+                # part of the cuda package; found through CUDAToolkit
+                for tpl in ("CUBLAS", "CUSPARSE", "CUSOLVER"):
+                    options.append(define(f"TPL_ENABLE_{tpl}", True))
+                options.append(define("CUDAToolkit_ROOT", spec["cuda"].prefix))
 
         # ################# System-specific ######################
 
